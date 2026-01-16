@@ -35,7 +35,8 @@ type versionUpdate struct {
 }
 
 func main() {
-	filePath := flag.String("file", "overlay/default.nix", "Path to overlay file")
+	rootDir := flag.String("root", ".", "Root directory of the nix project")
+	overlayPath := flag.String("overlay", "overlay/default.nix", "Path to overlay file")
 	nixCmd := flag.String("nix-cmd", "nix run -- home-manager switch --flake $HOME/.dotfiles#$(hostname)", "Command to run for hash fixes")
 	skipTags := flag.Bool("skip-tags", false, "Skip GitHub tag updates")
 	exclude := flag.String("exclude", "", "Comma-separated regex list to skip by pname (e.g. '^kubectl-' or 'fluxcd')")
@@ -46,15 +47,22 @@ func main() {
 	verbose := flag.Bool("v", false, "Verbose output")
 	flag.Parse()
 
+	if *rootDir != "." {
+		if err := os.Chdir(*rootDir); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to change directory: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
 	if !*skipTags {
-		if err := bumpTags(*filePath, splitCSV(*exclude), *interactive, *changelogPath, *verbose); err != nil {
+		if err := bumpTags(*overlayPath, splitCSV(*exclude), *interactive, *changelogPath, *verbose); err != nil {
 			fmt.Fprintf(os.Stderr, "tag update failed: %v\n", err)
 			os.Exit(1)
 		}
 	}
 
 	if !*skipNix {
-		if err := fixHashes(*filePath, *nixCmd, *maxIterations, *verbose); err != nil {
+		if err := fixHashes(*overlayPath, *nixCmd, *maxIterations, *verbose); err != nil {
 			fmt.Fprintf(os.Stderr, "hash fix failed: %v\n", err)
 			os.Exit(1)
 		}
