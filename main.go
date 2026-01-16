@@ -254,11 +254,11 @@ type changelogEntry struct {
 }
 
 type candidate struct {
-	LineIndex       int
-	Owner           string
-	Repo            string
+	LineIndex        int
+	Owner            string
+	Repo             string
 	RequiresRevCheck bool
-	RevUsesVersion  bool
+	RevUsesVersion   bool
 }
 
 func findVersionLines(lines []string) []versionLine {
@@ -287,24 +287,6 @@ func findPnameLines(lines []string) []pnameLine {
 
 func nearestVersionLine(lines []versionLine, start, maxDistance int) (versionLine, bool) {
 	best := versionLine{}
-	found := false
-	bestDistance := maxDistance + 1
-	for _, line := range lines {
-		if line.LineIndex > start {
-			continue
-		}
-		distance := start - line.LineIndex
-		if distance <= maxDistance && distance < bestDistance {
-			best = line
-			bestDistance = distance
-			found = true
-		}
-	}
-	return best, found
-}
-
-func nearestPnameLine(lines []pnameLine, start, maxDistance int) (pnameLine, bool) {
-	best := pnameLine{}
 	found := false
 	bestDistance := maxDistance + 1
 	for _, line := range lines {
@@ -351,7 +333,8 @@ func nearestPnameLineInBlock(lines []pnameLine, blockIDs []int, start, maxDistan
 
 func findGitHubCandidates(lines []string) ([]candidate, error) {
 	content := strings.Join(lines, "\n")
-	blocks := findFetchFromGitHubBlocks(content)
+	blocks := findFetchBlocks(content, "fetchFromGitHub")
+	blocks = append(blocks, findFetchBlocks(content, "fetchFromGitLab")...)
 	var out []candidate
 	for _, b := range blocks {
 		owner := matchAttr(b.text, "owner")
@@ -363,15 +346,15 @@ func findGitHubCandidates(lines []string) ([]candidate, error) {
 		revUsesVersion := rev == "version" || strings.Contains(rev, "${version}")
 		lineIndex := strings.Count(content[:b.start], "\n")
 		out = append(out, candidate{
-			LineIndex:       lineIndex,
-			Owner:           owner,
-			Repo:            repo,
+			LineIndex:        lineIndex,
+			Owner:            owner,
+			Repo:             repo,
 			RequiresRevCheck: true,
-			RevUsesVersion:  revUsesVersion,
+			RevUsesVersion:   revUsesVersion,
 		})
 	}
 
-	urlRe := regexp.MustCompile(`url\s*=\s*"https://github.com/([^/]+)/([^/]+)/releases/download/\$\{version\}/[^"]+"`)
+	urlRe := regexp.MustCompile(`url\s*=\s*"https://github.com/([^/]+)/([^/]+)/releases/download/v?\$\{version\}/[^"]+"`)
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	lineIndex := 0
 	for scanner.Scan() {
@@ -379,11 +362,11 @@ func findGitHubCandidates(lines []string) ([]candidate, error) {
 		m := urlRe.FindStringSubmatch(line)
 		if len(m) == 3 {
 			out = append(out, candidate{
-				LineIndex:       lineIndex,
-				Owner:           m[1],
-				Repo:            m[2],
+				LineIndex:        lineIndex,
+				Owner:            m[1],
+				Repo:             m[2],
 				RequiresRevCheck: false,
-				RevUsesVersion:  true,
+				RevUsesVersion:   true,
 			})
 		}
 		lineIndex++
@@ -397,9 +380,8 @@ type block struct {
 	text  string
 }
 
-func findFetchFromGitHubBlocks(content string) []block {
+func findFetchBlocks(content string, needle string) []block {
 	var out []block
-	needle := "fetchFromGitHub"
 	idx := 0
 	for {
 		pos := strings.Index(content[idx:], needle)
@@ -448,15 +430,6 @@ func matchAttr(block string, key string) string {
 		return m[2]
 	}
 	return m[1]
-}
-
-func matchQuotedAttr(block string, key string) (string, bool) {
-	re := regexp.MustCompile(fmt.Sprintf(`%s\s*=\s*"([^"]+)"`, regexp.QuoteMeta(key)))
-	m := re.FindStringSubmatch(block)
-	if len(m) < 2 {
-		return "", false
-	}
-	return m[1], true
 }
 
 func fetchLatestTag(owner, repo string) (string, error) {
